@@ -8,5 +8,5 @@ Using Scripting+ in Roblox Studio does not affect your game’s ownership or lic
 
 ## Contributing
 
-Feel free to contribute, report bugs, or submit feature requests via issues and pull requests.
+Feel free to contribute, report bugs, or submit feature requests via issues and pull requests.<br>
 You can also report bugs directly in this **[Devforum](https://devforum.roblox.com/t/scripting-the-best-all-in-one-scripting-plugin-its-free/4679477)** post
