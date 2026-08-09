@@ -1,6 +1,6 @@
 # Scripting+
 
-Scripting+ is open-source software licensed under GPL v3.
+Scripting+ is open-source software licensed under MPL 2.0
 
 ## Updates
 
