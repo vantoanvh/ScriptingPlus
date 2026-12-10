@@ -82,10 +82,22 @@ export type Parameter = {
 	Type: TypeSpecifier?,
 }
 
+-- `@name`, or the bracketed form `@[name, name(arguments), name {table}, name "string"]` (Name or Open, Entries
+-- and Close).
 export type Attribute = {
 	Kind: "Attribute",
 	At: Token,
+	Name: Token?,
+	Open: Token?,
+	Entries: List<AttributeEntry>?,
+	Close: Token?,
+}
+
+-- One attribute inside `@[...]`, with its arguments when it takes any.
+export type AttributeEntry = {
+	Kind: "AttributeEntry",
 	Name: Token,
+	Args: Arguments?,
 }
 
 export type ConditionBinding = {
@@ -639,6 +651,7 @@ export type Node =
 	| TypeSpecifier
 	| Parameter
 	| Attribute
+	| AttributeEntry
 	| ConditionBinding
 	| GenericParameter
 	| GenericDeclaration
@@ -659,7 +672,8 @@ const Fields = {
 	Ast = {"Body", "Eof"},
 	TypeSpecifier = {"Punctuation", "Type"},
 	Parameter = {"Name", "Type"},
-	Attribute = {"At", "Name"},
+	Attribute = {"At", "Name", "Open", "Entries", "Close"},
+	AttributeEntry = {"Name", "Args"},
 	ConditionBinding = {"Keyword", "Name", "Type", "Equal"},
 	GenericParameter = {"Name", "Ellipsis", "Equal", "Default"},
 	GenericDeclaration = {"Open", "Parameters", "Close"},

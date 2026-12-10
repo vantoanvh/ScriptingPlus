@@ -782,6 +782,35 @@ const function FormatExport(Context: Context, Export: Token, Shape: Shape): (Tok
 	return Trivia.AppendLeading(Keyword(Context, Export, Start), {Style.Indent(Context, Start)}), Space.Add(Start, 7)
 end
 
+-- An attribute inside `@[...]`: its name, then its arguments as written: `name(a, b)`, `name {table}`, `name "text"`.
+const function FormatAttributeEntry(Context: Context, Node: Tree.AttributeEntry, Shape: Shape): Tree.AttributeEntry
+	local Name = Tokens.Format(Context, Node.Name, Shape)
+	const Args = Node.Args
+
+	if not Args then
+		return {Kind = "AttributeEntry", Name = Name}
+	end
+
+	const After = Space.Add(Shape, #Name.Text)
+
+	if Args.Kind == "ArgumentList" then
+		return {
+			Kind = "AttributeEntry",
+			Name = Name,
+			Args = {
+				Kind = "ArgumentList",
+				Open = Tokens.FormatSymbol(Context, Args.Open, "(", After),
+				Arguments = Lists.Format(Context, Args.Arguments, Space.Add(After, 1), Rules.Expression),
+				Close = Tokens.FormatSymbol(Context, Args.Close, ")", After),
+			},
+		}
+	end
+
+	Name = Trivia.AppendTrailing(Name, {Style.Spaces(1)})
+
+	return {Kind = "AttributeEntry", Name = Name, Args = Rules.Expression(Context, Args, Space.Add(After, 1)) :: Tree.Arguments}
+end
+
 function Helpers.Type(Context: Context, Node: Type, Within: Within, Shape: Shape): Type
 	if Node.Kind == "ArrayType" then
 		return FormatArray(Context, Node, Shape)
@@ -998,11 +1027,20 @@ function Rules.ConditionBindingWidth(Node: Tree.ConditionBinding): number
 	return if Last then Characters(Last) else 0
 end
 
+-- `@name`, or `@[name, name(arguments)]` on one line.
 function Rules.Attribute(Context: Context, Node: Tree.Attribute, Shape: Shape): Tree.Attribute
+	const At = Tokens.FormatSymbol(Context, Node.At, "@", Shape)
+
+	if const Name = Node.Name then
+		return {Kind = "Attribute", At = At, Name = Tokens.Format(Context, Name, Shape)}
+	end
+
 	return {
 		Kind = "Attribute",
-		At = Tokens.FormatSymbol(Context, Node.At, "@", Shape),
-		Name = Tokens.Format(Context, Node.Name, Shape),
+		At = At,
+		Open = Tokens.FormatSymbol(Context, Node.Open :: Tree.Token, "[", Shape),
+		Entries = Lists.Format(Context, Node.Entries :: Tree.List<Tree.AttributeEntry>, Space.Add(Shape, 2), FormatAttributeEntry),
+		Close = Tokens.FormatSymbol(Context, Node.Close :: Tree.Token, "]", Shape),
 	}
 end
 

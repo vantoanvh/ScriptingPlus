@@ -67,6 +67,7 @@ const Data = {
 		["checked"] = "Forces the annotated function to be type checked.",
 		["deprecated"] = "Marks the annotated function as deprecated so callers receive a deprecation warning.",
 		["native"] = "Requests native code generation for the annotated function when native compilation is available.",
+		["noinline"] = "Prevents the compiler from inlining the annotated function into its callers.",
 	},
 
 	Linting = {

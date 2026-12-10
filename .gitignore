@@ -1,6 +1,7 @@
-# Only the plugin source, license and readme are published.
+# Only the plugin source, license, readme and changelog are published.
 /*
 !/Source/
 !/LICENSE
 !/README.md
+!/CHANGELOG.md
 !/.gitignore

@@ -696,24 +696,6 @@ const function Parse(Source: string): Tree.Ast
 		return {Kind = "Parameter", Name = Name, Type = if Colon then ParseTypeSpecifier(Colon) else nil}
 	end
 
-	const function ParseAttributes(): {Attribute}
-		const Attributes: {Attribute} = {}
-
-		while true do
-			const At = ConsumeIf("@")
-
-			if not At then
-				break
-			end
-
-			const Name = RequireIdentifier("expected identifier after `@`")
-
-			table.insert(Attributes, {Kind = "Attribute", At = At, Name = Name} :: Attribute)
-		end
-
-		return Attributes
-	end
-
 	-- `local x =` or `const x =` before a condition; Statement names it in problems.
 	const function ParseConditionBinding(Statement: string): ConditionBinding?
 		const Token = Current()
@@ -758,6 +740,46 @@ const function Parse(Source: string): Tree.Ast
 		end
 
 		return nil
+	end
+
+	-- One attribute inside `@[...]`: a name, with call-like arguments when it takes any.
+	const function ParseAttributeEntry(): Tree.AttributeEntry?
+		if Current().Kind ~= "Identifier" then
+			return nil
+		end
+
+		return {Kind = "AttributeEntry", Name = Consume(), Args = ParseArguments()}
+	end
+
+	-- The attributes before a function: `@name` and `@[name, name(arguments)]`, in any number.
+	const function ParseAttributes(): {Attribute}
+		const Attributes: {Attribute} = {}
+
+		while true do
+			const At = ConsumeIf("@")
+
+			if not At then
+				break
+			end
+
+			const Open = ConsumeIf("[")
+
+			if Open then
+				const Entries = Expect(ParseSeparated(ParseAttributeEntry), Open, "expected attribute name after `@[`")
+
+				table.insert(Attributes, {
+					Kind = "Attribute",
+					At = At,
+					Open = Open,
+					Entries = Entries,
+					Close = Require("]", "expected `]` to close attribute list"),
+				} :: Attribute)
+			else
+				table.insert(Attributes, {Kind = "Attribute", At = At, Name = RequireIdentifier("expected identifier after `@`")} :: Attribute)
+			end
+		end
+
+		return Attributes
 	end
 
 	const function ParseSuffix(): Suffix?
