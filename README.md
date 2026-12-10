@@ -14,10 +14,6 @@ A free, customizable, and easy to use all-in-one scripting plugin for Roblox Stu
 
 - DevForum: https://devforum.roblox.com/t/4679477
 
-## AI disclosure
-
-Scripting+ is developed with AI assistance, mainly for optimizations and architecture. Every change is reviewed, tested and maintained by the author.
-
 ## License
 
 [Mozilla Public License 2.0](LICENSE).
