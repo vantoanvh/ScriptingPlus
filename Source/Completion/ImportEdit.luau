@@ -77,6 +77,19 @@ const function IsManagedComment(Comments: {[string]: boolean}, Text: string?): b
 	return Comment ~= nil and Comments[Comment] == true
 end
 
+-- Whether Line starts in code with a comment the user wrote: no directive and no managed section comment.
+const function IsUserComment(Placement: Placement, Line: number): boolean
+	const Text = Placement.Lines[Line]
+
+	if Text == nil or IsManagedComment(Placement.ManagedComments, Text) or not Placement.Structure:IsCodeLine(Line) then
+		return false
+	end
+
+	const Trimmed = CompletionComments.Trim(Text)
+
+	return string.sub(Trimmed, 1, 2) == "--" and string.sub(Trimmed, 1, 3) ~= "--!"
+end
+
 -- Whether every comment line of Text already appears in the document, in any spacing.
 const function HasComments(Lines: {string}, Text: string): boolean
 	const Missing: {[string]: boolean} = {}
@@ -297,12 +310,44 @@ const function BuildRenderEdit(Placement: Placement): TextEdit
 	return ReplaceToCursor(Placement.Context, StartLine, `{Leading}{Rendered}{Separator}{Suffix}`)
 end
 
+-- The line after the first group of Kind's block imports when a user comment splits them into groups, else nil.
+-- Imports below a user's own comment (`-- Constants`) belong to that comment, so new ones stay in the first group.
+const function FindFirstGroupEnd(Placement: Placement, Kind: Kind): number?
+	local GroupEnd: number? = nil
+
+	for _, Record in Placement.BlockImports do
+		if Record.Kind ~= Kind then
+			continue
+		end
+
+		const Line = Record.Position.x
+
+		if GroupEnd then
+			for Between = GroupEnd, Line - 1 do
+				if IsUserComment(Placement, Between) then
+					return GroupEnd
+				end
+			end
+		end
+
+		GroupEnd = Placement.Structure:GetStatementEndLine(Placement.Lines, Line) + 1
+	end
+
+	return nil
+end
+
 -- Ranked line inside the block: after imports of earlier sections, before later ones, modules in sort order.
+-- Only the first group of the kind's imports counts when user comments split them (FindFirstGroupEnd).
 const function FindRankedLine(Placement: Placement, Kind: Kind, Text: string): number
-	const StartLine = Placement.Structure:GetImportInsertionLine(
+	const GroupEnd = FindFirstGroupEnd(Placement, Kind)
+	local StartLine = Placement.Structure:GetImportInsertionLine(
 		Kind,
 		SettingsSnapshot.GetString(Placement.Settings, "SectionOrderPreset", "Default")
 	)
+
+	if GroupEnd then
+		StartLine = math.min(StartLine, GroupEnd)
+	end
 
 	if Kind ~= "Module" then
 		return StartLine
@@ -325,6 +370,11 @@ const function FindRankedLine(Placement: Placement, Kind: Kind, Text: string): n
 	for _, Record in Placement.BlockImports do
 		if Record.Kind == "Module" then
 			const Line = Record.Position.x
+
+			if GroupEnd and Line >= GroupEnd then
+				break
+			end
+
 			const Entry = ModulesByLine[Placement.Lines[Line] or ""]
 
 			if Entry and ImportModel.IsModuleBefore(Sort, Pending, Entry) then
@@ -404,13 +454,7 @@ const function IsSectionLead(Placement: Placement, Line: number): boolean
 		return true
 	end
 
-	const Trimmed = CompletionComments.Trim(Above)
-
-	return Line - 1 > Placement.ImportStartLine
-		and not IsBlank(Lines[Line])
-		and Placement.Structure:IsCodeLine(Line - 1)
-		and string.sub(Trimmed, 1, 2) == "--"
-		and string.sub(Trimmed, 1, 3) ~= "--!"
+	return Line - 1 > Placement.ImportStartLine and not IsBlank(Lines[Line]) and IsUserComment(Placement, Line - 1)
 end
 
 -- Places generated lines of one kind; before another section they go above that section's lead lines.
@@ -507,7 +551,10 @@ const function BuildGroupText(Placement: Placement, Group: Group, NextLine: numb
 	const SectionPadding = SettingsSnapshot.GetBoolean(Settings, "SectionPadding", true)
 	const HasKind = HasBlockImport(Placement, Group.Kind, Placement.ImportStartLine)
 	const IsEndInsertion = not HasBlockImport(Placement, nil, StartLine)
-	const SourceStartLine = SkipBlankLines(Placement, StartLine, EndLine)
+	-- Lines added inside their own section, before a later import (or at the end of a group a user comment closes),
+	-- keep the blank lines after them.
+	const KeepsGap = HasKind and not Group.OpensSection and not IsEndInsertion
+	const SourceStartLine = if KeepsGap then StartLine else SkipBlankLines(Placement, StartLine, EndLine)
 	local SourceText: string
 	local GeneratedLine = Group.Text
 	local Leading = ""

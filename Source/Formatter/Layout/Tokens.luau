@@ -176,12 +176,44 @@ const function HasNewLine(Item: Trivia?): boolean
 	return Item ~= nil and Item.Kind == "Whitespace" and string.find(Item.Text, "\n", 1, true) ~= nil
 end
 
+const function IsAnyComment(Item: Trivia?): boolean
+	return Item ~= nil and (Item.Kind == "Comment" or Item.Kind == "BlockComment")
+end
+
+-- Whether Next starts where Item ends in the source. Layout-made trivia have no position, and layouts collect
+-- comments without the whitespace between them, so only source positions tell that two comments touch.
+const function Follows(Item: Trivia, Next: Trivia): boolean
+	return Item.End > 0 and Next.Start == Item.End
+end
+
+-- The index of the comment written on the same line right after Block (at Index - 1), with whether spaces
+-- separate them; nil when none is.
+const function FindAttachedComment(List: {Trivia}, Block: Trivia, Index: number): (number?, boolean)
+	const Item = List[Index]
+	const After = List[Index + 1]
+
+	if Item == nil or not Follows(Block, Item) then
+		return nil, false
+	elseif IsAnyComment(Item) then
+		return Index, false
+	elseif Item.Kind == "Whitespace" and not HasNewLine(Item) and IsAnyComment(After) and Follows(Item, After) then
+		return Index + 1, true
+	end
+
+	return nil, false
+end
+
 -- The trivia of a token, formatted at Position: source whitespace is dropped; leading comments go on their own
 -- indented lines, with at most one blank line kept before each; trailing comments follow a space.
+-- A comment written on the same line right after a block comment stays on that line (`--[[ Title ]]--`), touching
+-- it or one space after it as written; StyLua puts it on a line of its own.
 const function LoadTrivia(Context: Context, List: {Trivia}, Position: Position, Shape: Shape): {Trivia}
 	const Result: {Trivia} = {}
 	local NewLines = 0
 	local Index = 1
+	-- Whether the comment at Index continues the line of the block comment before it, and touches it.
+	local Attached = false
+	local Touching = false
 
 	while Index <= #List do
 		const Item = List[Index]
@@ -211,9 +243,29 @@ const function LoadTrivia(Context: Context, List: {Trivia}, Position: Position, 
 
 		const Before, Formatted, After = FormatTrivia(Context, Item, Position, Shape)
 
-		Append(Result, Before)
+		if not Attached then
+			Append(Result, Before)
+		elseif not Touching then
+			table.insert(Result, Style.Spaces(1))
+		end
+
 		table.insert(Result, Formatted)
-		Append(Result, After)
+
+		local AttachedIndex: number? = nil
+		local Spaced = false
+
+		if Item.Kind == "BlockComment" then
+			AttachedIndex, Spaced = FindAttachedComment(List, Item, Index)
+		end
+
+		Attached = AttachedIndex ~= nil
+		Touching = Attached and not Spaced
+
+		if AttachedIndex then
+			Index = AttachedIndex
+		else
+			Append(Result, After)
+		end
 	end
 
 	return Result
